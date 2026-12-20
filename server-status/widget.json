@@ -1,0 +1,33 @@
+{
+ "skill": "48b56b1a.12adf41f",
+ "harness": "1.1",
+ "name": "Server Status",
+ "prompt": "Make a Home Screen widget that shows if my home server is up",
+ "look": {
+  "level": 3,
+  "style": "Rack LED",
+  "idea": "Is the server up or down right now",
+  "hero": "A filled LED circle with a check or x, and the word Up or Down",
+  "palette": "flat green or red LED on near-black or pale gray ground",
+  "type": "rounded",
+  "archetype": "level"
+ },
+ "hosts": [
+  "your-server.example.ts.net"
+ ],
+ "location": false,
+ "settings": [],
+ "connector": null,
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 15
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 31
+  }
+ ]
+}
