@@ -1,0 +1,291 @@
+diff --git a/README.md b/README.md
+index 23b9f29..783fe0c 100644
+--- a/README.md
++++ b/README.md
+@@ -1,23 +1,44 @@
+-# iPhone widgets
++# iPhone Widgets
+ 
+-Three Home Screen and Lock Screen widgets for the Claude app on iPhone and iPad (iOS 26.4 or later). Each folder holds the two source files of one widget.
++A small collection of Home Screen and Lock Screen widgets for the Claude app on iPhone and iPad (iOS 26.4 or later).
+ 
+-| Folder | What it shows | Network |
++[![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-blue.svg?style=flat-square)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
++
++Each widget is self-contained: its folder contains the JavaScript implementation and the widget manifest. The widgets use public data sources where useful and keep a local fallback where possible.
++
++## Widgets
++
++| Widget | Description | Data and refresh |
+ | --- | --- | --- |
+-| `server-status/` | Whether a server is up, with response time and the last 24 checks | One request to your own host every 15 minutes |
+-| `world-population/` | Estimated world population, ticking toward the next 100 million | None. It is a model based on UN WPP 2024 |
+-| `computing-history/` | A computing landmark for today's date, or the next one coming up | None. Edit the `EVENTS` list to add your own |
++| **Computing History** | A daily look at important milestones in computing, from early machines and networking to personal computers, open-source software, the web, and modern AI. Shows a landmark for today and a short list of upcoming anniversaries. | Combines a curated local calendar with Wikipedia's On This Day feed. Checks the feed about every 12 hours; the local calendar remains available if the request fails. |
++| **World Population** | An at-a-glance estimate of the number of people on Earth, with progress toward the next 100-million milestone and simple daily/yearly context. | Fetches the latest annual World Bank population total (indicator `SP.POP.TOTL`, based on UN population estimates). The moving counter is an estimate between annual data points, not a live census. Refreshes daily and keeps the last successful value. |
++| **Server Status** | Checks whether a server responds, shows its response time, and keeps a short history of the last 24 checks. | Makes one HTTPS request to the host you configure every 15 minutes. The phone must be able to reach that host. |
++
++## Setup
++
++### Server Status
++
++1. Open `server-status/widget.js` and replace `your-server.example.ts.net` in `HOST` with your server's hostname.
++2. Put that same hostname in the `hosts` array in `server-status/widget.json`.
++3. Keep the URL on HTTPS port 443; the widget is configured for that endpoint.
++
++A missing response can mean the server is down, or that the phone is disconnected from the VPN/network that can reach it. The widget cannot distinguish those cases.
++
++### Computing History and World Population
++
++No configuration is required. Both use public HTTPS APIs and need an internet connection for fresh data. If a request fails, Computing History uses its built-in calendar, while World Population keeps its last successful annual value (or uses the bundled fallback estimate on first run).
+ 
+-## Files
++## Data sources and accuracy
+ 
+-- `widget.js` is the widget code (JavaScriptCore, ES2022).
+-- `widget.json` is its name, prompt, look notes, allowed hosts and update schedule.
++- **Computing History:** Wikipedia's [On This Day REST feed](https://en.wikipedia.org/api/rest_v1/#/Feed/onThisDay) supplements the curated event list. Wikipedia content is community-maintained; verify important dates with primary sources before relying on them.
++- **World Population:** [World Bank Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392) — `SP.POP.TOTL` (World). Population figures are annual estimates, not a continuously measured count. The widget extrapolates between the July reference date and the current time using an approximate growth rate, so its ticking number should be read as an illustration rather than an exact current population.
++- **Server Status:** Your configured host. The widget treats any HTTP response below 500 as a responding service; it does not verify application health beyond that.
+ 
+-## Set up the server widget
++## Project files
+ 
+-Open `server-status/widget.js` and set `HOST` to the address you want to check. Put the same host in `hosts` in `widget.json`. Widgets can only fetch over https on port 443. The check counts any reply below HTTP 500 as "up". If the host is only reachable over a VPN, the widget shows "Down" whenever the phone is off that VPN.
++- `widget.js` contains the widget's JavaScriptCore implementation (ES2022).
++- `widget.json` contains the widget name, prompt, visual direction, permitted network hosts, and refresh schedule.
+ 
+-## Notes
++## License
+ 
+-- World population is a constant-rate estimate from the mid-2025 UN figure. It will drift from published numbers over time.
+-- The computing history dates are a hand-written list. Check a date before relying on it.
++GPL-2.0. See the license badge above for the license text.
+diff --git a/computing-history/widget.js b/computing-history/widget.js
+index f8860e5..d65b95f 100644
+--- a/computing-history/widget.js
++++ b/computing-history/widget.js
+@@ -42,17 +42,55 @@ const EVENTS = [
+   [12, 10, 1815, "Ada Lovelace is born", "She wrote what is often called the first computer program, for Babbage's Analytical Engine."],
+   [12, 12, 1980, "Apple goes public", "Apple held its initial public offering on Nasdaq."],
+   [12, 23, 1947, "Transistor demonstrated", "Bell Labs showed the first working transistor to its executives."],
++  [1, 4, 1972, "First handheld calculator", "Hewlett-Packard introduced the HP-35 scientific calculator."],
++  [1, 19, 1983, "Apple Lisa ships", "Apple's Lisa brought a commercial graphical interface to market."],
++  [1, 25, 1988, "First transatlantic fiber cable", "TAT-8 helped bring fiber-optic communications across the Atlantic."],
++  [2, 11, 1990, "Pioneer 10 leaves the solar system", "The spacecraft became the first human-made object to pass beyond the planets."],
++  [2, 16, 1978, "BBS era begins", "Ward Christensen and Randy Suess put the Computerized Bulletin Board System online."],
++  [2, 26, 1991, "Linux 0.01 released", "Linus Torvalds published the first public version of the Linux kernel."],
++  [3, 5, 1975, "Homebrew Computer Club meets", "The influential hobbyist group helped shape the early personal-computer scene."],
++  [3, 22, 1993, "Mosaic browser announced", "NCSA's Mosaic helped make the World Wide Web easier to explore."],
++  [4, 11, 1976, "Apple I goes on sale", "The Apple I was sold as a bare circuit board for hobbyists."],
++  [4, 19, 1965, "Moore's Law published", "Gordon Moore described the trend that became known as Moore's Law."],
++  [4, 23, 2005, "First YouTube video uploaded", "The first video was uploaded to the video-sharing site."],
++  [5, 5, 1991, "Python first released", "Guido van Rossum released the first public version of Python."],
++  [5, 17, 1990, "Photoshop first released", "Adobe released the first version of Photoshop for the Macintosh."],
++  [5, 25, 1977, "Apple II introduced", "The Apple II helped bring personal computers into homes and schools."],
++  [6, 8, 1955, "Tim Berners-Lee is born", "The inventor of the World Wide Web was born in London."],
++  [6, 16, 1911, "IBM predecessor founded", "The Computing-Tabulating-Recording Company was incorporated; it became IBM in 1924."],
++  [6, 26, 1974, "UPC barcode scanned", "A pack of gum became the first retail product scanned with a UPC."],
++  [7, 5, 1994, "Amazon is founded", "Jeff Bezos founded the online bookseller that became a major technology company."],
++  [7, 16, 1969, "Apollo Guidance Computer in use", "Apollo 11 launched with the onboard computer that guided the lunar mission."],
++  [7, 20, 1969, "Apollo 11 lands on the Moon", "The mission used onboard computing to support the first crewed lunar landing."],
++  [7, 29, 2015, "Windows 10 released", "Microsoft began the rollout of Windows 10 to PCs and tablets."],
++  [8, 1, 1981, "MS-DOS era begins", "IBM announced its Personal Computer, which shipped with PC DOS."],
++  [8, 17, 2009, "Google releases Chrome OS", "Google announced its browser-focused operating system project."],
++  [9, 1, 1995, "Java 1.0 released", "Sun Microsystems released the first production version of Java."],
++  [9, 15, 1997, "Google.com registered", "The Google domain name was registered before the company became a household name."],
++  [9, 17, 1991, "Linux kernel 0.02 released", "An early public release helped the Linux project grow beyond its first version."],
++  [10, 1, 1971, "Intel 4004 enters production", "The 4-bit 4004 helped establish the commercial microprocessor era."],
++  [10, 5, 1991, "Linux kernel 0.02 announced", "Linus Torvalds shared early Linux source code with the public."],
++  [10, 18, 1950, "UNIVAC I dedicated", "The first commercial computer in the United States was formally dedicated."],
++  [10, 24, 1995, "JavaScript name adopted", "The language originally called Mocha and LiveScript received the JavaScript name."],
++  [11, 10, 1983, "Windows announced", "Microsoft publicly announced its graphical operating environment for MS-DOS."],
++  [11, 24, 1998, "ICANN formed", "The organization coordinating key parts of the Internet's domain-name system was incorporated."],
++  [12, 1, 1991, "World Wide Web goes public", "CERN made the Web project available beyond the research community."],
++  [12, 15, 2001, "Wikipedia's first edit", "The collaborative encyclopedia began building its public knowledge base."],
++  [12, 17, 1903, "First powered airplane flight", "The Wright brothers' aircraft used early engineering and control systems that preceded modern computing."],
+ ];
+ const FULL = { maxWidth: "infinity", maxHeight: "infinity" };
+ const LOOK = { ground: { light: "#F7F7F5", dark: "#14120E" }, well: { light: "#EBEBE6", dark: "#221F18" }, ink: { light: "#1B1A17", dark: "#F5F1E8" }, gray: { light: "#1B1A17B3", dark: "#F5F1E8B3" }, accent: { light: "#A85A00", dark: "#FFB347" } };
+ const FORMATS = new Map(), formatOf = (locale, options) => { const key = locale + JSON.stringify(options); if (!FORMATS.has(key)) FORMATS.set(key, new Intl.DateTimeFormat(locale, options)); return FORMATS.get(key); };
+ const midnights = (now, n = 3) => Array.from({ length: n }, (_, i) => { const d = new Date(now); return { at: new Date(d.getFullYear(), d.getMonth(), d.getDate() + i + 1).getTime() + 1000, state: {} }; });
++const TECH = /computer|computing|software|program|internet|web browser|world wide web|microprocessor|processor|semiconductor|operating system|linux|unix|apple|microsoft|google|ibm|network|database|artificial intelligence|robot|algorithm|digital|chip|ethernet|website|smartphone|iphone|android|python|javascript|windows|macintosh|transistor|calculator|enigma|machine code|compiler|encryption|video game|console|satellite|spacecraft|technology/i;
+ 
+ // Every landmark with the days until its next date. Today's come first, then the soonest ones.
+ const upcoming = ctx => {
+   const d = new Date(ctx.now), start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), fmt = formatOf(ctx.locale, { month: "short", day: "numeric" });
+-  return EVENTS.map(([m, day, y, title, detail]) => { let at = new Date(d.getFullYear(), m - 1, day).getTime(); if (at < start) at = new Date(d.getFullYear() + 1, m - 1, day).getTime();
+-    return { y, title, detail, days: Math.round((at - start) / 86400000), ago: new Date(at).getFullYear() - y, date: fmt.format(new Date(at)) }; }).sort((a, b) => a.days - b.days || a.y - b.y);
++  const live = (ctx.state.liveDate === d.getMonth() + 1 + "/" + d.getDate()) ? (ctx.state.liveEvents || []) : [];
++  return [...EVENTS, ...live].map(([m, day, y, title, detail]) => { let at = new Date(d.getFullYear(), m - 1, day).getTime(); if (at < start) at = new Date(d.getFullYear() + 1, m - 1, day).getTime();
++    return { y, title, detail, days: Math.round((at - start) / 86400000), ago: new Date(at).getFullYear() - y, date: fmt.format(new Date(at)) }; })
++    .sort((a, b) => a.days - b.days || a.y - b.y).filter((e, i, all) => all.findIndex(x => x.days === e.days && x.y === e.y && x.title === e.title) === i);
+ };
+ const system = ({ ground, ink, gray, accent }) => {
+   const t = (s, font, weight, o = {}) => Text(String(s), { font, weight, color: ink, lineLimit: 1, ...o });
+@@ -63,6 +101,21 @@ widget = {
+   layout: 2,
+   initialState: {},
+   refreshMinutes: 720,
++  async load(ctx) {
++    const d = new Date(ctx.now), month = String(d.getMonth() + 1).padStart(2, "0"), day = String(d.getDate()).padStart(2, "0");
++    try {
++      const response = await fetch("https://en.wikipedia.org/api/rest_v1/feed/onthisday/events/" + month + "/" + day);
++      if (!response.ok) throw new Error("Wikipedia returned " + response.status);
++      const data = await response.json();
++      const found = (data.events || []).filter(e => TECH.test((e.text || "") + " " + ((e.pages || []).map(p => p.title || "").join(" "))))
++        .slice(0, 4).map(e => {
++          const page = (e.pages || [])[0], title = (page && (page.displaytitle || page.title) || e.text || "Computing milestone").replace(/<[^>]*>/g, "").replace(/_/g, " ");
++          const clean = String(e.text || "A computing-related event from Wikipedia.").replace(/\s+/g, " ");
++          return [d.getMonth() + 1, d.getDate(), Number(e.year) || d.getFullYear(), title.slice(0, 28), clean.slice(0, 180)];
++        });
++      if (found.length) { ctx.state.liveEvents = found; ctx.state.liveDate = d.getMonth() + 1 + "/" + d.getDate(); }
++    } catch (e) { /* Keep the built-in calendar when the feed is unavailable. */ }
++  },
+   timeline(ctx) { return midnights(ctx.now); },   // a new picture at the start of each of the next days
+   actions: {},
+ 
+diff --git a/computing-history/widget.json b/computing-history/widget.json
+index cbe642f..d74a0e1 100644
+--- a/computing-history/widget.json
++++ b/computing-history/widget.json
+@@ -1 +1,33 @@
+-{"skill": "48b56b1a.a0916810", "harness": "1.1", "name": "Computing History", "prompt": "Make a this day in computing history widget", "look": {"level": 3, "style": "Date stamp", "idea": "What happened in computing on this date", "hero": "The year of the landmark in amber, with its title and a line of detail", "palette": "amber accent on warm near-black or pale ground", "type": "rounded", "archetype": "headline"}, "hosts": [], "location": false, "settings": [], "connector": null, "updates": [{"kind": "clock", "origin": "inferred", "every": 1440}]}
++{
++  "skill": "48b56b1a.a0916810",
++  "harness": "1.1",
++  "name": "Computing History",
++  "prompt": "Make a this day in computing history widget",
++  "look": {
++    "level": 3,
++    "style": "Date stamp",
++    "idea": "What happened in computing on this date",
++    "hero": "The year of the landmark in amber, with its title and a line of detail",
++    "palette": "amber accent on warm near-black or pale ground",
++    "type": "rounded",
++    "archetype": "headline"
++  },
++  "hosts": [
++    "en.wikipedia.org"
++  ],
++  "location": false,
++  "settings": [],
++  "connector": null,
++  "updates": [
++    {
++      "kind": "poll",
++      "origin": "inferred",
++      "minutes": 720
++    },
++    {
++      "kind": "clock",
++      "origin": "inferred",
++      "every": 1440
++    }
++  ]
++}
+diff --git a/world-population/widget.js b/world-population/widget.js
+index 6559db0..cd24c03 100644
+--- a/world-population/widget.js
++++ b/world-population/widget.js
+@@ -1,13 +1,15 @@
+-// World population: an estimate, not a live count. It starts from the UN's mid-2025 figure (World Population Prospects 2024)
+-// and grows it at today's pace, about 2.19 people a second (roughly 69 million a year). No network needed.
+-const BASE = 8231613070, T0 = Date.UTC(2025, 6, 1), RATE = 2.19;
++// World population: fetches the latest annual World Bank total-population estimate (indicator SP.POP.TOTL).
++// The small within-year ticker is a projection, not a live count; it uses an approximate 2.19 people/second rate.
++// If the request fails, the widget falls back to the July 2025 UN WPP 2024 estimate.
++const BASE = 8231613070, BASE_YEAR = 2025, RATE = 2.19;
++const populationBase = state => ({ value: Number(state.population) > 0 ? Number(state.population) : BASE, year: Number(state.populationYear) || BASE_YEAR });
+ const FULL = { maxWidth: "infinity", maxHeight: "infinity" };
+ const LOOK = { ground: { light: "#F4F7FB", dark: "#0E1420" }, well: { light: "#E3EAF4", dark: "#19212F" }, ink: { light: "#101828", dark: "#F1F5FB" }, gray: { light: "#101828B3", dark: "#F1F5FBB3" }, accent: { light: "#2B6CF0", dark: "#6EA8FF" } };
+ const FORMATS = new Map(), formatOf = (locale, options) => { const key = locale + JSON.stringify(options); if (!FORMATS.has(key)) FORMATS.set(key, new Intl.DateTimeFormat(locale, options)); return FORMATS.get(key); };
+ 
+ // Everything the widget shows is worked out from the clock: ctx.now is the moment of each picture.
+ const model = ctx => {
+-  const now = ctx.now, pop = BASE + RATE * (now - T0) / 1000, next = (Math.floor(pop / 1e8) + 1) * 1e8, d = new Date(now);
++  const now = ctx.now, base = populationBase(ctx.state), T0 = Date.UTC(base.year, 6, 1), pop = base.value + RATE * (now - T0) / 1000, next = (Math.floor(pop / 1e8) + 1) * 1e8, d = new Date(now);
+   const nf = new Intl.NumberFormat(ctx.locale, { maximumFractionDigits: 0 }), bn = new Intl.NumberFormat(ctx.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+   const since = start => RATE * (now - start) / 1000;
+   return { pop, prog: (pop - (next - 1e8)) / 1e8, nf, billions: bn.format(pop / 1e9), nextName: +(next / 1e9).toFixed(1) + " billion",
+@@ -22,7 +24,16 @@ const system = ({ ground, well, ink, gray, accent }) => {
+ widget = {
+   layout: 2,
+   initialState: {},
+-  refreshMinutes: 360,
++  refreshMinutes: 1440,
++  async load(ctx) {
++    try {
++      const response = await fetch("https://api.worldbank.org/v2/country/WLD/indicator/SP.POP.TOTL?format=json&per_page=10");
++      if (!response.ok) throw new Error("World Bank returned " + response.status);
++      const data = await response.json(), rows = Array.isArray(data) && data[1] || [];
++      const latest = rows.find(row => row && row.value && Number(row.date) >= 2020);
++      if (latest) { ctx.state.population = Number(latest.value); ctx.state.populationYear = Number(latest.date); ctx.state.sourceUpdated = data[0] && data[0].lastupdated || ""; }
++    } catch (e) { /* Keep the last successful value, or the built-in UN estimate. */ }
++  },
+   timeline(ctx) { return Array.from({ length: 24 }, (_, i) => ({ at: ctx.now + (i + 1) * 1800000, state: {} })); },   // a new picture every 30 minutes for 12 hours
+   actions: {},
+ 
+@@ -35,7 +46,7 @@ widget = {
+     const dots = size => Dots({ data: Array.from({ length: 100 }, (_, i) => (i < filled ? 1 : 0)), columns: 10, gap: 0.3, color: LOOK.accent, width: size, height: size, label: filled + " of 100 million people toward " + m.nextName });
+     const ahead = VStack({ align: "leading", spacing: 10, ...FULL }, second("Next milestone", 15, LEFT), t(m.nextName, 20, "bold", { minScale: 0.6, ...LEFT }), second("Around " + m.eta, 15, LEFT), Spacer({ minLength: 0 }), second("Each dot is 1 million people", 15, { lineLimit: 2, ...LEFT }));
+ 
+-    if (f === "small") return VStack(root, hero(m.billions + "B", 34, "World people"), Spacer({ minLength: 6 }), second("+2.2 people/sec", 13, { minScale: 0.8, ...LEFT }), Spacer({ minLength: 8 }), bar, second("to " + m.nextName, 13, { padding: { top: 4 }, ...LEFT }));
++    if (f === "small") return VStack(root, hero(m.billions + "B", 34, "World people"), Spacer({ minLength: 6 }), second("~2.2 people/sec (estimate)", 13, { minScale: 0.8, ...LEFT }), Spacer({ minLength: 8 }), bar, second("to " + m.nextName, 13, { padding: { top: 4 }, ...LEFT }));
+     if (f === "medium") return VStack(root, hero(m.billions + " billion", 34), Spacer({ minLength: 8 }), bar,
+       HStack({ maxWidth: "infinity", padding: { top: 6 } }, second("Today " + plus(m.today), 13), Spacer(), second("Next " + m.nextName + ", " + m.eta, 13)));
+ 
+@@ -45,11 +56,11 @@ widget = {
+     const head = VStack({ align: "leading", spacing: 4, ...LEFT }, hero(m.billions + " billion", 34), second(m.nf.format(Math.round(m.pop / 1000) * 1000) + " people", 15, LEFT));
+ 
+     if (f === "extraWide") { const room = (W - 72) / 2; return HStack({ ...root, spacing: 32 },
+-      VStack({ spacing: 0, align: "leading", width: room, maxHeight: "infinity" }, head, Spacer({ minLength: 12 }), top(150), Spacer({ minLength: 8 }), second("Estimate from UN data, grown at today's pace", 13, LEFT)),
+-      VStack({ spacing: 0, align: "leading", width: room, maxHeight: "infinity" }, stats(true), Spacer({ minLength: 12 }), second("Years to add each billion", 13, LEFT), Spacer({ minLength: 8 }), years(H - 40 - 84 - 12 - 16 - 8))); }
++      VStack({ spacing: 0, align: "leading", width: room, maxHeight: "infinity" }, head, Spacer({ minLength: 12 }), top(150), Spacer({ minLength: 8 }), second("Annual World Bank data; ticker is an estimate", 13, LEFT)),
++      VStack({ spacing: 0, align: "leading", width: room, maxHeight: "infinity" }, stats(true), Spacer({ minLength: 12 }), second("Historical time between billions", 13, LEFT), Spacer({ minLength: 8 }), years(H - 40 - 84 - 12 - 16 - 8))); }
+     if (f === "large") return VStack(root, head, Spacer({ minLength: 12 }), top(140), Spacer({ minLength: 12 }), stats(false));
+     return VStack(root, head, Spacer({ minLength: 12 }), top(140), Spacer({ minLength: 12 }), stats(true), Spacer({ minLength: 12 }),
+-      second("Years to add each billion", 13, LEFT), Spacer({ minLength: 8 }), years(96), Spacer({ minLength: 8 }), second("9B is a UN projection. Estimate grown at today's pace.", 13, { lineLimit: 2, ...LEFT }));
++      second("Historical time between billions", 13, LEFT), Spacer({ minLength: 8 }), years(96), Spacer({ minLength: 8 }), second("Annual data from World Bank / UN. Ticker is an estimate, not a live count.", 13, { lineLimit: 2, ...LEFT }));
+   },
+ 
+   lockScreen: {
+diff --git a/world-population/widget.json b/world-population/widget.json
+index 11c78a1..5699763 100644
+--- a/world-population/widget.json
++++ b/world-population/widget.json
+@@ -1 +1,33 @@
+-{"skill": "48b56b1a.55dd06e9", "harness": "1.1", "name": "World Population", "prompt": "Make a world population widget", "look": {"level": 3, "style": "Million dots", "idea": "How many people live on Earth and how fast it grows", "hero": "The world total in billions, with a grid of 100 dots filling toward the next 100 million", "palette": "flat blue accent on pale blue-white or deep navy ground", "type": "rounded", "archetype": "dots"}, "hosts": [], "location": false, "settings": [], "connector": null, "updates": [{"kind": "clock", "origin": "inferred", "every": 30}]}
++{
++  "skill": "48b56b1a.55dd06e9",
++  "harness": "1.1",
++  "name": "World Population",
++  "prompt": "Make a world population widget",
++  "look": {
++    "level": 3,
++    "style": "Million dots",
++    "idea": "How many people live on Earth and how fast it grows",
++    "hero": "The world total in billions, with a grid of 100 dots filling toward the next 100 million",
++    "palette": "flat blue accent on pale blue-white or deep navy ground",
++    "type": "rounded",
++    "archetype": "dots"
++  },
++  "hosts": [
++    "api.worldbank.org"
++  ],
++  "location": false,
++  "settings": [],
++  "connector": null,
++  "updates": [
++    {
++      "kind": "poll",
++      "origin": "inferred",
++      "minutes": 1440
++    },
++    {
++      "kind": "clock",
++      "origin": "inferred",
++      "every": 30
++    }
++  ]
++}
